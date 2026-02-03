@@ -26,6 +26,7 @@
 	let selectedEntityForPlacement: HAState | null = null;
 	let raycaster = new THREE.Raycaster();
 	let mouse = new THREE.Vector2();
+	let markersLoaded = false;
 
 	function updateSceneColors() {
 		const isDark = document.documentElement.classList.contains('dark');
@@ -40,13 +41,14 @@
 
 	onMount(async () => {
 		initScene();
-		loadMarkers(); // Load saved markers first
+		await loadMarkers(); // Load saved markers first (await!)
 		await loadModel();
 		animate();
+		markersLoaded = true;
 	});
 
 	// Watch for entities changes and add sample markers only if no saved markers
-	$: if (entities.length > 0 && entityMarkers.size === 0) {
+	$: if (entities.length > 0 && markersLoaded && entityMarkers.size === 0) {
 		console.log('No saved markers, adding sample markers...');
 		addSampleMarkers();
 	}
@@ -272,10 +274,6 @@
 			});
 
 			scene.add(model);
-
-			// TODO: Load entity marker positions from config
-			// For now, add sample positions
-			addSampleMarkers();
 		} catch (error) {
 			console.error('Failed to load 3D model:', error);
 		}
@@ -298,10 +296,13 @@
 				const x = Math.cos(angle) * radius;
 				const z = Math.sin(angle) * radius;
 				newMarkers.set(entity.entity_id, new THREE.Vector3(x, 1.5, z));
-				console.log(`Marker set for ${entity.entity_id} at (${x.toFixed(2)}, 1.5, ${z.toFixed(2)})`);
+				console.log(`Sample marker set for ${entity.entity_id} at (${x.toFixed(2)}, 1.5, ${z.toFixed(2)})`);
 			});
 
 			entityMarkers = newMarkers;
+
+			// Save sample markers to server
+			saveMarkers();
 		}
 	}
 
