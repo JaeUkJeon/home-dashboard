@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  home-dashboard:
+    build: .
+    container_name: home-dashboard
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # Home Assistant configuration
+      - PRIVATE_HA_URL=${PRIVATE_HA_URL}
+      - PRIVATE_HA_TOKEN=${PRIVATE_HA_TOKEN}
+
+      # Session configuration
+      - PRIVATE_SESSION_SECRET=${PRIVATE_SESSION_SECRET}
+      - PRIVATE_SESSION_COOKIE_NAME=${PRIVATE_SESSION_COOKIE_NAME:-home_dash_session}
+
+      # Node environment
+      - NODE_ENV=production
+      - PORT=3000
+      - HOST=0.0.0.0
+
+    volumes:
+      # Persist marker data
+      - ./data:/app/data
+
+      # Optional: Mount 3D model if you want to change it without rebuilding
+      - ./static/models:/app/static/models:ro
+
+    networks:
+      - home-dashboard-network
+
+networks:
+  home-dashboard-network:
+    driver: bridge
