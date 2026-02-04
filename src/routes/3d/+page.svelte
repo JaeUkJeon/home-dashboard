@@ -65,6 +65,23 @@
 				spec.service = entity.state === 'locked' ? 'unlock' : 'lock';
 			}
 
+			if (dom === 'cover') {
+				// Check if current_position is available (for blinds)
+				const position = entity.attributes?.current_position;
+
+				if (position !== undefined) {
+					// Position-based: if > 50, close it; otherwise open it
+					spec.service = position > 50 ? 'close_cover' : 'open_cover';
+				} else {
+					// State-based: for simple curtains
+					spec.service = entity.state === 'open' ? 'close_cover' : 'open_cover';
+				}
+			}
+
+			if (dom === 'media_player') {
+				spec.service = entity.state === 'playing' || entity.state === 'on' ? 'media_pause' : 'media_play';
+			}
+
 			const res = await fetch('/api/ha/call-service', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
@@ -127,7 +144,9 @@
 					'fan',
 					'binary_sensor',
 					'sensor',
-					'number'
+					'number',
+					'cover',
+					'media_player'
 				].includes(domain);
 			});
 
@@ -170,10 +189,10 @@
 		const domain = domainOf(entity.entity_id);
 
 		// If it's a controllable device, toggle it
-		if (['light', 'switch', 'input_boolean', 'fan'].includes(domain)) {
+		if (['light', 'switch', 'input_boolean', 'fan', 'cover'].includes(domain)) {
 			toggleEntity(entity);
 		} else {
-			// Otherwise, show details modal
+			// Otherwise, show details modal (including media_player)
 			openModal(entity);
 		}
 	}

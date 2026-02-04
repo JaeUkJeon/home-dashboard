@@ -13,6 +13,7 @@
 	function isOnLike(domain: string, state: string) {
 		if (domain === 'lock') return state === 'locked';
 		if (domain === 'cover') return state === 'open';
+		if (domain === 'media_player') return state === 'playing' || state === 'on';
 		return state === 'on';
 	}
 
@@ -30,6 +31,26 @@
 		if (domain === 'lock') {
 			const service = entity.state === 'locked' ? 'unlock' : 'lock';
 			return { domain: 'lock', service, data: { entity_id: entity.entity_id } };
+		}
+
+		if (domain === 'cover') {
+			// Check if current_position is available (for blinds)
+			const position = entity.attributes?.current_position;
+
+			if (position !== undefined) {
+				// Position-based: if > 50, close it; otherwise open it
+				const service = position > 50 ? 'close_cover' : 'open_cover';
+				return { domain: 'cover', service, data: { entity_id: entity.entity_id } };
+			} else {
+				// State-based: for simple curtains
+				const service = entity.state === 'open' ? 'close_cover' : 'open_cover';
+				return { domain: 'cover', service, data: { entity_id: entity.entity_id } };
+			}
+		}
+
+		if (domain === 'media_player') {
+			const service = entity.state === 'playing' || entity.state === 'on' ? 'media_pause' : 'media_play';
+			return { domain: 'media_player', service, data: { entity_id: entity.entity_id } };
 		}
 
 		return null;
@@ -116,6 +137,10 @@
 				</div>
 			{:else if dom === 'lock'}
 				{onLike ? '잠김' : '열림'}
+			{:else if dom === 'cover'}
+				{onLike ? '열림' : '닫힘'}
+			{:else if dom === 'media_player'}
+				{onLike ? '재생 중' : '정지'}
 			{:else}
 				{onLike ? 'ON' : 'OFF'}
 			{/if}
@@ -138,6 +163,10 @@
 			>
 				{#if isBusy}
 					처리 중...
+				{:else if dom === 'cover'}
+					{onLike ? '닫기' : '열기'}
+				{:else if dom === 'media_player'}
+					{onLike ? '일시정지' : '재생'}
 				{:else}
 					{onLike ? '끄기' : '켜기'}
 				{/if}

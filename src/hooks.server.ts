@@ -2,13 +2,15 @@ import type { Handle } from '@sveltejs/kit';
 import { cookieName, verifySession } from '$lib/server/auth';
 import { validateEnv } from '$lib/server/env-validation';
 
-// Validate environment variables on startup
-try {
-	validateEnv();
-} catch (err) {
-	console.error(err);
-	if (process.env.NODE_ENV === 'production') {
-		process.exit(1);
+// Validate environment variables on startup (only at runtime, not during build)
+if (import.meta.env.SSR !== false) {
+	try {
+		validateEnv();
+	} catch (err) {
+		console.error(err);
+		if (process.env.NODE_ENV === 'production') {
+			process.exit(1);
+		}
 	}
 }
 

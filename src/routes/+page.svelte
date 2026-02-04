@@ -116,7 +116,9 @@
 								'fan',
 								'binary_sensor',
 								'sensor',
-								'number'
+								'number',
+								'cover',
+								'media_player'
 							].includes(domain);
 						})
 					};
@@ -130,7 +132,9 @@
 						'fan',
 						'binary_sensor',
 						'sensor',
-						'number'
+						'number',
+						'cover',
+						'media_player'
 					].includes(domain);
 				})
 			};

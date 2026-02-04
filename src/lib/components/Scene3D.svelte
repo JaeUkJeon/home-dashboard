@@ -28,6 +28,9 @@
 	let mouse = new THREE.Vector2();
 	let markersLoaded = false;
 
+	// Light effects for lights/switches
+	let entityLights: Map<string, THREE.PointLight> = new Map();
+
 	function updateSceneColors() {
 		const isDark = document.documentElement.classList.contains('dark');
 		const bgColor = isDark ? 0x18181b : 0xf5f5f5; // zinc-900 : zinc-100
@@ -45,6 +48,10 @@
 		await loadModel();
 		animate();
 		markersLoaded = true;
+		// Initial light update after everything is loaded
+		if (entities.length > 0) {
+			updateEntityLights();
+		}
 	});
 
 	// Watch for entities changes and add sample markers only if no saved markers
@@ -57,6 +64,11 @@
 		if (animationId) {
 			cancelAnimationFrame(animationId);
 		}
+		// Clean up lights
+		entityLights.forEach(light => {
+			scene?.remove(light);
+		});
+		entityLights.clear();
 		renderer?.dispose();
 		controls?.dispose();
 	});
@@ -98,11 +110,11 @@
 		controls.minDistance = 5; // Minimum zoom distance
 		controls.maxDistance = 50; // Maximum zoom distance
 
-		// Lights
-		const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+		// Lights - reduced for better contrast with entity lights
+		const ambientLight = new THREE.AmbientLight(0xffffff, 0.3); // Reduced from 0.6
 		scene.add(ambientLight);
 
-		const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+		const directionalLight = new THREE.DirectionalLight(0xffffff, 0.4); // Reduced from 0.8
 		directionalLight.position.set(5, 10, 5);
 		directionalLight.castShadow = true;
 		directionalLight.shadow.camera.near = 0.1;
@@ -265,11 +277,22 @@
 			model.scale.setScalar(scale);
 			model.position.sub(center.multiplyScalar(scale));
 
-			// Enable shadows
+			// Enable shadows and darken materials for better light contrast
 			model.traverse((node) => {
 				if (node instanceof THREE.Mesh) {
 					node.castShadow = true;
 					node.receiveShadow = true;
+
+					// Darken materials to make lights more visible
+					if (node.material) {
+						const material = Array.isArray(node.material) ? node.material : [node.material];
+						material.forEach(mat => {
+							if (mat.color) {
+								// Reduce color brightness by 40%
+								mat.color.multiplyScalar(0.6);
+							}
+						});
+					}
 				}
 			});
 
@@ -378,6 +401,76 @@
 			console.log(`Test first marker ${firstId}:`, testScreen);
 		}
 	}
+
+	// Update lights based on entity states
+	$: if (entities.length > 0 && scene && markersLoaded) {
+		updateEntityLights();
+	}
+
+	function updateEntityLights() {
+		if (!scene) return;
+
+		// Get all light/switch entities with markers
+		const lightEntities = entities.filter(e => {
+			const domain = e.entity_id.split('.')[0];
+			return (domain === 'light' || domain === 'switch') && entityMarkers.has(e.entity_id);
+		});
+
+		// Remove lights for entities that no longer exist or are off
+		entityLights.forEach((light, entityId) => {
+			const entity = entities.find(e => e.entity_id === entityId);
+			const shouldRemove = !entity || entity.state !== 'on' || !entityMarkers.has(entityId);
+
+			if (shouldRemove) {
+				scene.remove(light);
+				entityLights.delete(entityId);
+			}
+		});
+
+		// Add or update lights for entities that are on
+		lightEntities.forEach(entity => {
+			if (entity.state !== 'on') return;
+
+			const position = entityMarkers.get(entity.entity_id);
+			if (!position) return;
+
+			let light = entityLights.get(entity.entity_id);
+
+			if (!light) {
+				// Create new light with warm white color (slightly orange like incandescent bulb)
+				light = new THREE.PointLight(0xfff4e6, 5, 20); // Warm white color, higher intensity
+				light.castShadow = true;
+				light.shadow.mapSize.width = 512;
+				light.shadow.mapSize.height = 512;
+				scene.add(light);
+				entityLights.set(entity.entity_id, light);
+			}
+
+			// Update position
+			light.position.copy(position);
+
+			// Update color (if RGB light)
+			const rgb = entity.attributes?.rgb_color;
+			if (rgb && Array.isArray(rgb) && rgb.length === 3) {
+				light.color.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
+			} else {
+				// Warm white (slightly orange) like incandescent bulb - 2700K color temperature
+				light.color.setHex(0xfff4e6);
+			}
+
+			// Update brightness
+			const brightness = entity.attributes?.brightness;
+			if (brightness !== undefined) {
+				// brightness is 0-255, normalize to stronger intensity
+				light.intensity = (brightness / 255) * 8; // Increased from 6 to 8
+			} else {
+				light.intensity = 6; // Increased from 4 to 6
+			}
+
+			// Update range based on brightness
+			light.distance = light.intensity * 4;
+		});
+	}
 </script>
 
 <div class="relative h-full w-full" bind:this={container} on:click={handleSceneClick}>
@@ -391,6 +484,7 @@
 	{#each entitiesWithPositions as { entity, screenPos } (entity.entity_id)}
 		{@const displayName = entity.attributes?.friendly_name || entity.entity_id}
 		{@const isHovered = hoveredEntityId === entity.entity_id}
+		{@const domain = entity.entity_id.split('.')[0]}
 
 		<div
 			class="absolute z-10 -translate-x-1/2 -translate-y-1/2 transform"
@@ -414,7 +508,62 @@
 				on:mouseenter={() => hoveredEntityId = entity.entity_id}
 				on:mouseleave={() => hoveredEntityId = null}
 			>
-				{#if entity.state === 'on'}
+				{#if domain === 'cover'}
+					{#if entity.state === 'open'}
+						<!-- Open curtain icon -->
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							class="h-5 w-5"
+							fill="currentColor"
+							viewBox="0 0 24 24"
+						>
+							<path d="M3 3h8v18H3V3zm10 0h8v18h-8V3zM5 5v14h4V5H5zm10 0v14h4V5h-4z"/>
+						</svg>
+					{:else}
+						<!-- Closed curtain icon -->
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							class="h-5 w-5"
+							fill="currentColor"
+							viewBox="0 0 24 24"
+						>
+							<path d="M3 3h18v18H3V3zm2 2v14h14V5H5z"/>
+						</svg>
+					{/if}
+				{:else if domain === 'media_player'}
+					{@const deviceClass = entity.attributes?.device_class}
+					{#if deviceClass === 'tv'}
+						<!-- TV icon -->
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							class="h-5 w-5"
+							fill="currentColor"
+							viewBox="0 0 24 24"
+						>
+							<path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z"/>
+						</svg>
+					{:else if deviceClass === 'speaker'}
+						<!-- Speaker icon -->
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							class="h-5 w-5"
+							fill="currentColor"
+							viewBox="0 0 24 24"
+						>
+							<path d="M17 2H7c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-5 2c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 16c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
+						</svg>
+					{:else}
+						<!-- Generic media player icon -->
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							class="h-5 w-5"
+							fill="currentColor"
+							viewBox="0 0 24 24"
+						>
+							<path d="M8 5v14l11-7L8 5z"/>
+						</svg>
+					{/if}
+				{:else if entity.state === 'on'}
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
 						class="h-5 w-5"
