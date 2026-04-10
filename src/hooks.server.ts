@@ -36,6 +36,8 @@ export const handle: Handle = async ({ event, resolve }) => {
         }
 
         event.locals.user = session.sub;
+        event.locals.username = session.username;
+        event.locals.role = session.role;
     }
 
     return resolve(event);
@@ -44,7 +46,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 declare global {
     namespace App {
         interface Locals {
-            user?: string;
+            user?: string; // user ID
+            username?: string;
+            role?: 'admin' | 'user';
         }
     }
 }

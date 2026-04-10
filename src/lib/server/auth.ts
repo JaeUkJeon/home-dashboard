@@ -1,7 +1,12 @@
 import jwt from 'jsonwebtoken';
 import { env } from '$env/dynamic/private';
+import type { UserRole } from '$lib/types/user';
 
-export type SessionPayload = { sub: string };
+export type SessionPayload = {
+	sub: string; // user ID
+	username: string;
+	role: UserRole;
+};
 
 let cachedSecret: string | null = null;
 
